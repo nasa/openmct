@@ -10,7 +10,7 @@ Activity properties include:
 * type: Matches the name of the category it is in
 * color: Background color for the activity
 * textColor: Color of the name text for the activity
-* id (optional): Unique identifier for the activity, used to track execution status. Falls back to `name` if omitted.
+* id: Unique identifier for the activity, used to track execution status.
 * properties / displayProperties (optional): Key/value metadata for the activity, shown in the inspector's activity detail panel.
 * The format of the json file is as follows:
 
