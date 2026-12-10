@@ -1,5 +1,7 @@
-# Plan view and domain objects
+# Plans in Open MCT
+
 Plans provide a view for a list of activities grouped by categories. Categories are rendered as swimlanes in the Open MCT plan view.
+![alt text](plan-screenshot.png)
 
 ## Plan JSON
 
