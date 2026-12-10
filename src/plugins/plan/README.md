@@ -1,6 +1,6 @@
 # Plan view and domain objects
 Plans provide a view for a list of activities grouped by categories. Categories are rendered as swimlanes in the Open MCT plan view.
-
+![alt text](plan-screenshot.png)
 ## Plan JSON
 
 The Open MCT plan JSON consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category. For example:
