@@ -8,8 +8,9 @@ Activity objects consist of the following attributes:
 
 | Attribute Name | Description |
 | -------------- | ----------- |
-| `id` | A unique identifier for this activity. The id must be unique within the namespace of this plan. e.g. `rover-drive-001`. |
-| `name` | The name of the activity. e.g. `Loss of Comms`|
+| `id` | A unique identifier for this activity. The id must be unique within the namespace of this plan. e.g. `los-001`. |
+| `name` | The name of the activity. e.g. `LOS`|
+| `description` | A long-form description of the activity. e.g. `Loss of Signal due to DSN handover`|
 | `start` | A timestamp in milliseconds since January 1st 1970 UTC e.g. `1767225600000`|
 | `end` | A timestamp in milliseconds since January 1st 1970 UTC e.g. `1767225600000`|
 | `color` | A background color for the activity. Specified in RGB hex, e.g. `#000000` |
@@ -103,13 +104,11 @@ The standard model is as follows:
         namespace: "",
         key: "example-test-plan"
     },
-    model: {
-        name:"Example plan object",
-        type:"plan",
-        location:"ROOT",
-        selectFile: {
-            body: { /* the plan JSON from the example above */ }
-        }
+    name:"Example plan object",
+    type:"plan",
+    location:"ROOT",
+    selectFile: {
+        body: { /* the plan JSON from the example above */ }
     }
 }
 ```
