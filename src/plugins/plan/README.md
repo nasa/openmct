@@ -1,8 +1,22 @@
 # Plan view and domain objects
 Plans provide a view for a list of activities grouped by categories. Categories are rendered as swimlanes in the Open MCT plan view.
 
-## Plan category and activity JSON format
-A JSON plan object consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category.
+## The Plan Object
+
+An Open MCT plan consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category. e.g.
+
+```json
+{
+    "ExampleCategory1": [ 
+        // Zero or more activity objects
+    ],
+    "ExampleCategory2": [
+        // Zero or more activity objects
+    ]
+}
+```
+
+## Activity Objects
 
 Activity objects consist of the following attributes:
 
@@ -18,7 +32,9 @@ Activity objects consist of the following attributes:
 | `properties` | A map of key-value pairs containing any additional metadata about the activity. The key is a unique identifier for the property. These metadata are purely informational and have no bearing on the rendering or behavior of the activity in the plan view. By default they will not be shown to the user, unless `displayProperties` is also provided, see below. e.g. `{"watts": 120.5}` |
 | `displayProperties` | A map of key-value pairs providing labels for the `properties` defined above. The key is a property path to a value in the `properties` object. The value is a human-readable label for that property. e.g. `{"properties.watts": "Watts"}` |
 
-## Example
+## Full Example
+
+In this example plan, three categories are defined - "Rover", "Targets", and "Comms" with activities provided for each activity category.
 
 ```json
 {
