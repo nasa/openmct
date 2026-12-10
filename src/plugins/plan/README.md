@@ -5,10 +5,10 @@ Plans provide a view for a list of activities grouped by categories. Categories 
 
 The Open MCT plan JSON consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category. For example:
 
-```json
+```jsonc
 {
   "ExampleCategory1": [
-     // Zero or more activity objects
+    // Zero or more activity objects
   ],
   "ExampleCategory2": [
     // Zero or more activity objects
@@ -34,7 +34,7 @@ Activity objects consist of the following attributes:
 
 ## Full Example
 
-In this example, three categories are defined ()"Rover", "Targets", and "Comms") with activities provided for each category.
+In this example, three categories are defined ("Rover", "Targets", and "Comms") with activities provided for each category.
 
 ```json
 {
@@ -98,7 +98,7 @@ Publishing a plan can be done in one of two ways.
 
 ### Creating a Plan Object via the Create Menu
 
-The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. This requires the `creatable` property to be set to true when the Plan plugin is installed. eg. `openmct.install(openmct.plugins.PlanLayout({ creatable: true}));`. Plans are creatable by default in the Open MCT example application launched via `npm start` in this repository.
+The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. This requires the `creatable` property to be set to true when the Plan plugin is installed. e.g. `openmct.install(openmct.plugins.PlanLayout({ creatable: true}));`. Plans are creatable by default in the Open MCT example application launched via `npm start` in this repository.
 
 For example, to publish the example above:
 
