@@ -103,11 +103,13 @@ The standard model is as follows:
         namespace: "",
         key: "example-test-plan"
     },
-    name:"Example plan object",
-    type:"plan",
-    location:"ROOT",
-    selectFile: {
-        body: { /* the plan JSON from the example above */ }
+    model: {
+        name:"Example plan object",
+        type:"plan",
+        location:"ROOT",
+        selectFile: {
+            body: { /* the plan JSON from the example above */ }
+        }
     }
 }
 ```
