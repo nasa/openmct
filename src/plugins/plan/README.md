@@ -13,6 +13,7 @@ Activity objects consist of the following attributes:
 | `start` | A timestamp in milliseconds since January 1st 1970 UTC e.g. `1767225600000`|
 | `end` | A timestamp in milliseconds since January 1st 1970 UTC e.g. `1767225600000`|
 | `color` | A background color for the activity. Specified in RGB hex, e.g. `#000000` |
+| `textColor` | The color for the activity's label. Specified in RGB hex, e.g. `#FFFFFF` |
 | `properties` | A map of key-value pairs containing any additional metadata about the activity. The key is a unique identifier for the property. These metadata are purely informational and have no bearing on the rendering or behavior of the activity in the plan view. By default they will not be shown to the user, unless `displayProperties` is also provided, see below. e.g. `{"watts": 120.5}` |
 | `displayProperties` | A map of key-value pairs providing labels for the `properties` defined above. The key is a property path to a value in the `properties` object. The value is a human-readable label for that property. e.g. `{"properties.watts": "Watts"}` |
 
@@ -80,7 +81,9 @@ Publishing a plan can be done in one of two ways.
 
 ### Creating a Plan Object via the Create Menu
 
-The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. For example, to publish the example above:
+The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. This requires the `creatable` property to be set to true when the Plan plugin is installed. eg.         `openmct.install(openmct.plugins.PlanLayout({ creatable: true}));`. Plans are creatable by default in the Open MCT example application launched via `npm start` in this repository.
+
+For example, to publish the example above:
 
 1. Copy and paste the example JSON to a text file with a `.json` extension
 2. In Open MCT, open the Create menu and select the Plan object type
