@@ -1,8 +1,22 @@
 # Plan view and domain objects
 Plans provide a view for a list of activities grouped by categories. Categories are rendered as swimlanes in the Open MCT plan view.
 
-## Plan category and activity JSON format
-A JSON plan object consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category.
+## Plan JSON
+
+The Open MCT plan JSON consists of key-value pairs, where each key is a unique category name (to be rendered as a swimlane), and the value is an array of activities within that category. For example:
+
+```jsonc
+{
+  "ExampleCategory1": [
+    // Zero or more activity objects
+  ],
+  "ExampleCategory2": [
+    // Zero or more activity objects
+  ]
+}
+```
+
+## Activity Objects
 
 Activity objects consist of the following attributes:
 
@@ -18,7 +32,9 @@ Activity objects consist of the following attributes:
 | `properties` | A map of key-value pairs containing any additional metadata about the activity. The key is a unique identifier for the property. These metadata are purely informational and have no bearing on the rendering or behavior of the activity in the plan view. By default they will not be shown to the user, unless `displayProperties` is also provided, see below. e.g. `{"watts": 120.5}` |
 | `displayProperties` | A map of key-value pairs providing labels for the `properties` defined above. The key is a property path to a value in the `properties` object. The value is a human-readable label for that property. e.g. `{"properties.watts": "Watts"}` |
 
-## Example
+## Full Example
+
+In this example, three categories are defined ("Rover", "Targets", and "Comms") with activities provided for each category.
 
 ```json
 {
@@ -82,7 +98,7 @@ Publishing a plan can be done in one of two ways.
 
 ### Creating a Plan Object via the Create Menu
 
-The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. This requires the `creatable` property to be set to true when the Plan plugin is installed. eg.         `openmct.install(openmct.plugins.PlanLayout({ creatable: true}));`. Plans are creatable by default in the Open MCT example application launched via `npm start` in this repository.
+The first method is to create a Plan object via the Open MCT create menu and upload your plan JSON file using the file dialog. This requires the `creatable` property to be set to true when the Plan plugin is installed. e.g. `openmct.install(openmct.plugins.PlanLayout({ creatable: true}));`. Plans are creatable by default in the Open MCT example application launched via `npm start` in this repository.
 
 For example, to publish the example above:
 
@@ -94,10 +110,10 @@ For example, to publish the example above:
 
 ### Publishing a Plan Object Directly
 
-If you wish to publish plans programmatically by some external process, plans must be created in a supported persistence store, such as Couch DB, in the format of an Open MCT Domain Object. 
+If you wish to publish plans programmatically by some external process, plans must be created in a supported persistence store, such as CouchDB, in the format of an Open MCT Domain Object.
 This includes some additional boilerplate around the actual plan itself which identifies the object as an Open MCT plan.
 
-The standard model is as follows: 
+The standard model is as follows:
 ```javascript
 {
     identifier: {
@@ -117,7 +133,7 @@ The standard model is as follows:
 The algorithm to render categories and activities on a canvas is as follows:
 
 * Each category gets its own swimlane containing all of that category's activities.
-* Swimlanes may be split into multiple rows to accomodate overlapping activities. 
+* Swimlanes may be split into multiple rows to accommodate overlapping activities.
 * If an activity's time span (including an outside label) overlaps another activity's, it is drawn on the next row
 * Labels for a given activity will be rendered inside the activity if the label fits within that rectangular space.
 * Labels that do not fit within an activity's space are rendered outside, to the right of the duration slot. This may cause the activity immediately following it to be rendered on a new row.
