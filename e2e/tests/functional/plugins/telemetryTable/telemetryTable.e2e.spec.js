@@ -309,9 +309,11 @@ test.describe('Telemetry Table', () => {
         'Virtualized rows are absolutely positioned by row index and are not cleared on ' +
         'scroll; they are only repositioned when the throttled row-window recompute runs. ' +
         'A scroll jump larger than the row buffer leaves stale rows parked outside the ' +
-        'current viewport, so the visible scroll position shows nothing until the next ' +
-        'recompute. Checking DOM row *count* alone does not catch this: the stale rows are ' +
-        'still present, just positioned off-screen.'
+        'current viewport, so the visible scroll position shows mostly or entirely blank ' +
+        'until the next recompute. Checking DOM row *count* alone does not catch this: the ' +
+        'stale rows are still present, just positioned off-screen. Checking for merely one ' +
+        'overlapping row is not enough either: a viewport that is almost entirely blank but ' +
+        'for a single stray row at its edge would pass that check.'
     });
 
     await createDomainObjectWithDefaults(page, {
@@ -354,11 +356,13 @@ test.describe('Telemetry Table', () => {
     // buffer regardless of the fix, so it would not distinguish the fix from the
     // regression; a realistic fast scroll advances steadily and should stay
     // within the buffer at the configured throttle interval. While stepping,
-    // sample whether any rendered row actually falls within the visible viewport
-    // band. Rows are absolutely positioned (`top`) and are not removed from the
-    // DOM on scroll, so a plain element-count check would not detect stale,
-    // off-screen rows.
-    const sawBlankViewport = await tableBodyLocator.evaluate((el) => {
+    // sample how many rendered rows actually fall within the visible viewport
+    // band, and compare that against how many should fit. Rows are absolutely
+    // positioned (`top`) and are not removed from the DOM on scroll, so a plain
+    // element-count check would not detect stale, off-screen rows, and checking
+    // for merely one overlapping row would not catch a viewport that is mostly
+    // blank but for a single stray row at its edge.
+    const worstCoverageRatio = await tableBodyLocator.evaluate((el) => {
       return new Promise((resolve) => {
         const ROW_HEIGHT = 17;
         // The table's own scroll handler is throttled to once per 100ms. Space
@@ -380,11 +384,16 @@ test.describe('Telemetry Table', () => {
         // Scroll through a large majority of the content so the simulation
         // covers many buffer re-centerings, not just one.
         const totalSteps = Math.ceil((maxScrollTop * 0.8) / stepDistance);
+        // How many rows should be able to fit in the visible band at once.
+        // Used as the denominator for a coverage ratio rather than asserting
+        // an exact count, since partial rows at the top/bottom edge of the
+        // viewport are expected even when fully populated.
+        const expectedVisibleRowCount = Math.ceil(el.clientHeight / ROW_HEIGHT);
 
-        let blankObserved = false;
+        let worstRatio = 1;
         let stepsTaken = 0;
 
-        function isViewportBlank() {
+        function viewportCoverageRatio() {
           // Use screen-space rects (not offsetTop, whose offsetParent may not be
           // this scroll container) to reliably compare row position to the
           // currently visible band of the scrollable area.
@@ -392,31 +401,30 @@ test.describe('Telemetry Table', () => {
 
           const rowEls = document.querySelectorAll('.js-telemetry-table__content tbody tr');
 
+          let overlappingCount = 0;
           for (const rowEl of rowEls) {
             const rowRect = rowEl.getBoundingClientRect();
 
             if (rowRect.bottom > viewportRect.top && rowRect.top < viewportRect.bottom) {
-              return false;
+              overlappingCount += 1;
             }
           }
 
-          return true;
+          return Math.min(1, overlappingCount / expectedVisibleRowCount);
         }
 
         function step() {
           el.scrollTop = Math.min(maxScrollTop, el.scrollTop + stepDistance);
           el.dispatchEvent(new Event('scroll'));
 
-          if (isViewportBlank()) {
-            blankObserved = true;
-          }
+          worstRatio = Math.min(worstRatio, viewportCoverageRatio());
 
           stepsTaken += 1;
 
-          if (stepsTaken < totalSteps && !blankObserved && el.scrollTop < maxScrollTop) {
+          if (stepsTaken < totalSteps && el.scrollTop < maxScrollTop) {
             setTimeout(step, stepIntervalMs);
           } else {
-            resolve(blankObserved);
+            resolve(worstRatio);
           }
         }
 
@@ -424,7 +432,10 @@ test.describe('Telemetry Table', () => {
       });
     });
 
-    expect(sawBlankViewport).toBe(false);
+    // Allow some slack for a partial row at the viewport's leading/trailing
+    // edge, but the viewport should otherwise stay substantially populated
+    // throughout the scroll -- not just "not literally zero rows".
+    expect(worstCoverageRatio).toBeGreaterThan(0.9);
 
     // Sanity check: rows are still rendered and visible after the scroll settles.
     await expect(rows.first()).toBeVisible();
