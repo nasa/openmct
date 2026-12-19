@@ -587,4 +587,35 @@ describe('the plugin', () => {
       expect(tableComponent.scrollThrottle).toBe(CUSTOM_SCROLL_THROTTLE);
     });
   });
+
+  describe('The table view with a partial options override', () => {
+    let partialOpenmct;
+
+    beforeEach(async () => {
+      // Installing with only one option set should not clobber the rest of the
+      // defaults (telemetryMode, persistModeChange, rowLimit, visibleRowCount,
+      // scrollThrottle).
+      partialOpenmct = createOpenMct();
+      partialOpenmct.install(new TablePlugin({ rowLimit: 100 }));
+
+      await new Promise((resolve) => {
+        partialOpenmct.on('start', resolve);
+        partialOpenmct.startHeadless();
+      });
+    });
+
+    afterEach(() => {
+      return resetApplicationState(partialOpenmct);
+    });
+
+    it('retains the other defaults untouched by the override', () => {
+      const tableType = partialOpenmct.types.get('table');
+      const domainObject = {};
+      tableType.definition.initialize(domainObject);
+
+      expect(domainObject.configuration.rowLimit).toBe(100);
+      expect(domainObject.configuration.telemetryMode).toBe(MODE.PERFORMANCE);
+      expect(domainObject.configuration.persistModeChange).toBe(true);
+    });
+  });
 });
