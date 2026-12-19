@@ -27,9 +27,20 @@ import getTelemetryTableType from './TelemetryTableType.js';
 import TelemetryTableViewProvider from './TelemetryTableViewProvider.js';
 import TelemetryTableViewActions from './ViewActions.js';
 
-export default function plugin(
-  options = { telemetryMode: MODE.PERFORMANCE, persistModeChange: true, rowLimit: 50 }
-) {
+const DEFAULT_OPTIONS = {
+  telemetryMode: MODE.PERFORMANCE,
+  persistModeChange: true,
+  rowLimit: 50,
+  visibleRowCount: 300,
+  scrollThrottle: 250
+};
+
+export default function plugin(options = {}) {
+  // Merge with defaults (rather than replacing them outright) so a plugin installer
+  // can override only what they care about (e.g. `telemetryTable({ rowLimit: 100 })`)
+  // without losing the rest of the defaults.
+  options = { ...DEFAULT_OPTIONS, ...options };
+
   return function install(openmct) {
     openmct.objectViews.addProvider(new TelemetryTableViewProvider(openmct, options));
     openmct.inspectorViews.addProvider(new TableConfigurationViewProvider(openmct, options));

@@ -490,4 +490,132 @@ describe('the plugin', () => {
       expect(tableRows.length).toEqual(3);
     });
   });
+
+  describe('The table view with custom rendering options', () => {
+    const CUSTOM_VISIBLE_ROW_COUNT = 42;
+    const CUSTOM_SCROLL_THROTTLE = 123;
+    let customOpenmct;
+    let customElement;
+    let customChild;
+    let testTelemetryObject;
+    let tableViewProvider;
+    let tableView;
+
+    beforeEach(async () => {
+      // Use a dedicated openmct instance/plugin install (rather than reusing the
+      // shared outer `openmct`) so installing a second TablePlugin with different
+      // options doesn't double-register the 'table' view/type on the same instance.
+      customOpenmct = createOpenMct();
+
+      customOpenmct.install(
+        new TablePlugin({
+          telemetryMode: MODE.PERFORMANCE,
+          persistModeChange: true,
+          rowLimit: 50,
+          visibleRowCount: CUSTOM_VISIBLE_ROW_COUNT,
+          scrollThrottle: CUSTOM_SCROLL_THROTTLE
+        })
+      );
+
+      customOpenmct.telemetry.findRequestProvider = () => historicalTelemetryProvider;
+      historicalTelemetryProvider.request = () => Promise.resolve([]);
+
+      customElement = document.createElement('div');
+      customChild = document.createElement('div');
+      customElement.appendChild(customChild);
+
+      customOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        customOpenmct.on('start', resolve);
+        customOpenmct.startHeadless();
+      });
+
+      testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-custom-options'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false
+          },
+          persistModeChange: true,
+          rowLimit: 50,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      customOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = customOpenmct.objectViews.get(testTelemetryObject, []);
+      tableViewProvider = applicableViews.find((viewProvider) => viewProvider.key === 'table');
+      tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(customChild, true, { renderWhenVisible });
+
+      await nextTick();
+    });
+
+    afterEach(() => {
+      return resetApplicationState(customOpenmct);
+    });
+
+    it('passes the configured visibleRowCount to the table component', () => {
+      const tableComponent = tableView.component.$refs.tableComponent;
+      expect(tableComponent.visibleRowCount).toBe(CUSTOM_VISIBLE_ROW_COUNT);
+    });
+
+    it('passes the configured scrollThrottle to the table component', () => {
+      const tableComponent = tableView.component.$refs.tableComponent;
+      expect(tableComponent.scrollThrottle).toBe(CUSTOM_SCROLL_THROTTLE);
+    });
+  });
+
+  describe('The table view with a partial options override', () => {
+    let partialOpenmct;
+
+    beforeEach(async () => {
+      // Installing with only one option set should not clobber the rest of the
+      // defaults (telemetryMode, persistModeChange, rowLimit, visibleRowCount,
+      // scrollThrottle).
+      partialOpenmct = createOpenMct();
+      partialOpenmct.install(new TablePlugin({ rowLimit: 100 }));
+
+      await new Promise((resolve) => {
+        partialOpenmct.on('start', resolve);
+        partialOpenmct.startHeadless();
+      });
+    });
+
+    afterEach(() => {
+      return resetApplicationState(partialOpenmct);
+    });
+
+    it('retains the other defaults untouched by the override', () => {
+      const tableType = partialOpenmct.types.get('table');
+      const domainObject = {};
+      tableType.definition.initialize(domainObject);
+
+      expect(domainObject.configuration.rowLimit).toBe(100);
+      expect(domainObject.configuration.telemetryMode).toBe(MODE.PERFORMANCE);
+      expect(domainObject.configuration.persistModeChange).toBe(true);
+    });
+  });
 });

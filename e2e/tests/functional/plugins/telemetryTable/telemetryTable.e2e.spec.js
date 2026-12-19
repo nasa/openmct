@@ -299,6 +299,148 @@ test.describe('Telemetry Table', () => {
       expect(csvText).not.toContain(`'${name}`);
     }
   });
+
+  test('Does not render a blank table when scrolling quickly through many rows', async ({
+    page
+  }) => {
+    test.info().annotations.push({
+      type: 'issue',
+      description:
+        'Virtualized rows are absolutely positioned by row index and are not cleared on ' +
+        'scroll; they are only repositioned when the throttled row-window recompute runs. ' +
+        'A scroll jump larger than the row buffer leaves stale rows parked outside the ' +
+        'current viewport, so the visible scroll position shows mostly or entirely blank ' +
+        'until the next recompute. Checking DOM row *count* alone does not catch this: the ' +
+        'stale rows are still present, just positioned off-screen. Checking for merely one ' +
+        'overlapping row is not enough either: a viewport that is almost entirely blank but ' +
+        'for a single stray row at its edge would pass that check.'
+    });
+
+    await createDomainObjectWithDefaults(page, {
+      type: 'Sine Wave Generator',
+      parent: table.uuid
+    });
+
+    // 1Hz default data rate over a 30 minute window yields ~1800 historical rows,
+    // comfortably more than the virtualized row window (default 300).
+    await navigateToObjectWithRealTime(page, table.url);
+
+    const rows = page.getByLabel('table content').getByLabel('Table Row');
+    await expect(rows.first()).toBeVisible();
+
+    // Switch to unlimited mode so all historical rows are loaded (not capped at 50).
+    await page.getByRole('button', { name: 'SHOW UNLIMITED' }).click();
+    await expect(rows.first()).toBeVisible({ timeout: 30000 });
+
+    // Pause real-time data flow so incoming rows don't trigger auto-scroll-to-bottom
+    // (which would fight our manual scroll simulation below) or otherwise mutate the
+    // row set mid-test.
+    await page.getByLabel('Pause').click();
+
+    const tableBodyLocator = page.locator('.c-table__body-w');
+
+    // Wait until all historical rows have loaded (not just the first one) so the
+    // scroll simulation below has the full, stable data set to scroll through.
+    await expect
+      .poll(
+        () => {
+          return tableBodyLocator.evaluate((el) => el.scrollHeight - el.clientHeight);
+        },
+        { timeout: 30000 }
+      )
+      .toBeGreaterThan(10000);
+
+    // Simulate a fast, continuous scroll (trackpad fling / scrollbar drag) as a
+    // rapid sequence of scroll steps sized in row-heights, rather than one giant
+    // teleport. A single arbitrarily large jump would outrun any finite row
+    // buffer regardless of the fix, so it would not distinguish the fix from the
+    // regression; a realistic fast scroll advances steadily and should stay
+    // within the buffer at the configured throttle interval. While stepping,
+    // sample how many rendered rows actually fall within the visible viewport
+    // band, and compare that against how many should fit. Rows are absolutely
+    // positioned (`top`) and are not removed from the DOM on scroll, so a plain
+    // element-count check would not detect stale, off-screen rows, and checking
+    // for merely one overlapping row would not catch a viewport that is mostly
+    // blank but for a single stray row at its edge.
+    const worstCoverageRatio = await tableBodyLocator.evaluate((el) => {
+      return new Promise((resolve) => {
+        const ROW_HEIGHT = 17;
+        // The table's own scroll handler is throttled to once per 100ms. Space
+        // steps out well beyond that window so each step reliably produces its
+        // own recompute instead of occasionally landing on a throttle boundary
+        // and getting coalesced with the next one (which would make the test
+        // intermittently flaky under system load, independent of the product
+        // behavior being tested).
+        //
+        // ~40 rows advanced per 250ms tick (~160 rows/sec, ~2700px/sec) is a
+        // fast, deliberate scroll -- well clear of an instantaneous teleport,
+        // and with comfortable margin under the virtualized row buffer's
+        // half-window (150 rows at the default 300-row buffer) even if a
+        // recompute cycle is occasionally delayed under system load.
+        const rowsPerStep = 40;
+        const stepDistance = rowsPerStep * ROW_HEIGHT;
+        const stepIntervalMs = 250;
+        const maxScrollTop = el.scrollHeight - el.clientHeight;
+        // Scroll through a large majority of the content so the simulation
+        // covers many buffer re-centerings, not just one.
+        const totalSteps = Math.ceil((maxScrollTop * 0.8) / stepDistance);
+        // How many rows should be able to fit in the visible band at once.
+        // Used as the denominator for a coverage ratio rather than asserting
+        // an exact count, since partial rows at the top/bottom edge of the
+        // viewport are expected even when fully populated.
+        const expectedVisibleRowCount = Math.ceil(el.clientHeight / ROW_HEIGHT);
+
+        let worstRatio = 1;
+        let stepsTaken = 0;
+
+        function viewportCoverageRatio() {
+          // Use screen-space rects (not offsetTop, whose offsetParent may not be
+          // this scroll container) to reliably compare row position to the
+          // currently visible band of the scrollable area.
+          const viewportRect = el.getBoundingClientRect();
+
+          const rowEls = document.querySelectorAll('.js-telemetry-table__content tbody tr');
+
+          let overlappingCount = 0;
+          for (const rowEl of rowEls) {
+            const rowRect = rowEl.getBoundingClientRect();
+
+            if (rowRect.bottom > viewportRect.top && rowRect.top < viewportRect.bottom) {
+              overlappingCount += 1;
+            }
+          }
+
+          return Math.min(1, overlappingCount / expectedVisibleRowCount);
+        }
+
+        function step() {
+          el.scrollTop = Math.min(maxScrollTop, el.scrollTop + stepDistance);
+          el.dispatchEvent(new Event('scroll'));
+
+          worstRatio = Math.min(worstRatio, viewportCoverageRatio());
+
+          stepsTaken += 1;
+
+          if (stepsTaken < totalSteps && el.scrollTop < maxScrollTop) {
+            setTimeout(step, stepIntervalMs);
+          } else {
+            resolve(worstRatio);
+          }
+        }
+
+        step();
+      });
+    });
+
+    // Allow some slack for a partial row at the viewport's leading/trailing
+    // edge, but the viewport should otherwise stay substantially populated
+    // throughout the scroll -- not just "not literally zero rows".
+    expect(worstCoverageRatio).toBeGreaterThan(0.9);
+
+    // Sanity check: rows are still rendered and visible after the scroll settles.
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeGreaterThan(0);
+  });
 });
 
 async function getScrollPosition(page, top = true) {
