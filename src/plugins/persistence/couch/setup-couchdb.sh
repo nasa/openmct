@@ -51,11 +51,23 @@ create_admin_user() {
 }
 
 is_cors_enabled() {
-    resource_exists "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/httpd/enable_cors
+    local response
+    response=$(curl -sS -u "${CURL_USERPASS_ARG}" -H 'Accept: application/json' \
+        -w '\n%{http_code}' \
+        "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/chttpd/enable_cors) || return 1
+
+    local status="${response##*$'\n'}"
+    local value="${response%$'\n'*}"
+    # CouchDB may end the JSON response with a newline.
+    case "$status:${value%$'\n'}" in
+        '200:"true"') echo "TRUE" ;;
+        '200:"false"'|404:*) echo "FALSE" ;;
+        *) return 1 ;;
+    esac
 }
 
 enable_cors() {
-    curl -su "${CURL_USERPASS_ARG}" -o /dev/null -X PUT "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/httpd/enable_cors -d '"true"'
+    curl -su "${CURL_USERPASS_ARG}" -o /dev/null -X PUT "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/chttpd/enable_cors -d '"true"'
     curl -su "${CURL_USERPASS_ARG}" -o /dev/null -X PUT "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/cors/origins -d '"*"'
     curl -su "${CURL_USERPASS_ARG}" -o /dev/null -X PUT "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/cors/credentials -d '"true"'
     curl -su "${CURL_USERPASS_ARG}" -o /dev/null -X PUT "$COUCH_BASE_LOCAL"/_node/"$COUCH_NODE_NAME"/_config/cors/methods -d '"GET, PUT, POST, HEAD, DELETE"'
@@ -265,7 +277,11 @@ update_db_permissions "_replicator"
 update_db_permissions "${OPENMCT_DATABASE_NAME}"
 
 # Check if CORS is enabled; if not, enable it.
-if [ "FALSE" == "$(is_cors_enabled)" ]; then
+if ! cors_enabled=$(is_cors_enabled); then
+    echo "Unable to determine whether CORS is enabled" >&2
+    exit 1
+fi
+if [ "$cors_enabled" = "FALSE" ]; then
     echo "Enabling CORS"
     enable_cors
 else
