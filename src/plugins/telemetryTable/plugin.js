@@ -38,8 +38,13 @@ const DEFAULT_OPTIONS = {
 export default function plugin(options = {}) {
   // Merge with defaults (rather than replacing them outright) so a plugin installer
   // can override only what they care about (e.g. `telemetryTable({ rowLimit: 100 })`)
-  // without losing the rest of the defaults.
-  options = { ...DEFAULT_OPTIONS, ...options };
+  // without losing the rest of the defaults. Explicit `undefined` overrides (e.g.
+  // `telemetryTable({ visibleRowCount: undefined })`) are dropped rather than applied,
+  // so they don't clobber the corresponding default value.
+  const definedOverrides = Object.fromEntries(
+    Object.entries(options).filter(([, value]) => value !== undefined)
+  );
+  options = { ...DEFAULT_OPTIONS, ...definedOverrides };
 
   return function install(openmct) {
     openmct.objectViews.addProvider(new TelemetryTableViewProvider(openmct, options));

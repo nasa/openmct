@@ -618,4 +618,84 @@ describe('the plugin', () => {
       expect(domainObject.configuration.persistModeChange).toBe(true);
     });
   });
+
+  describe('The table view with an explicit undefined option override', () => {
+    let undefinedOverrideOpenmct;
+    let undefinedOverrideElement;
+    let undefinedOverrideChild;
+
+    beforeEach(async () => {
+      // An explicitly `undefined` override (as opposed to simply omitting the key)
+      // should not clobber the corresponding default value.
+      undefinedOverrideOpenmct = createOpenMct();
+      undefinedOverrideOpenmct.install(new TablePlugin({ visibleRowCount: undefined }));
+
+      undefinedOverrideOpenmct.telemetry.findRequestProvider = () => historicalTelemetryProvider;
+      historicalTelemetryProvider.request = () => Promise.resolve([]);
+
+      undefinedOverrideElement = document.createElement('div');
+      undefinedOverrideChild = document.createElement('div');
+      undefinedOverrideElement.appendChild(undefinedOverrideChild);
+
+      undefinedOverrideOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        undefinedOverrideOpenmct.on('start', resolve);
+        undefinedOverrideOpenmct.startHeadless();
+      });
+    });
+
+    afterEach(() => {
+      return resetApplicationState(undefinedOverrideOpenmct);
+    });
+
+    it('retains the default visibleRowCount instead of applying undefined', async () => {
+      const testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-undefined-override'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false
+          },
+          persistModeChange: true,
+          rowLimit: 50,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      undefinedOverrideOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = undefinedOverrideOpenmct.objectViews.get(testTelemetryObject, []);
+      const tableViewProvider = applicableViews.find(
+        (viewProvider) => viewProvider.key === 'table'
+      );
+      const tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(undefinedOverrideChild, true, { renderWhenVisible });
+
+      await nextTick();
+
+      const tableComponent = tableView.component.$refs.tableComponent;
+      // Matches DEFAULT_OPTIONS.visibleRowCount in plugin.js.
+      expect(tableComponent.visibleRowCount).toBe(300);
+    });
+  });
 });
