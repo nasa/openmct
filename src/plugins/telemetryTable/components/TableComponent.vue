@@ -646,7 +646,7 @@ export default {
       if (!this.updatingView) {
         this.updatingView = this.renderWhenVisible(() => {
           let start = 0;
-          let end = this.visibleRowCount;
+          let end;
           let tableRows = this.table.tableRows.getRows();
           let tableRowsLength = tableRows.length;
 
@@ -672,7 +672,7 @@ export default {
               end = Math.min(effectiveWindowSize, tableRowsLength);
             } else if (end >= tableRowsLength) {
               end = tableRowsLength;
-              start = end - effectiveWindowSize + 1;
+              start = end - effectiveWindowSize;
             }
           }
 
