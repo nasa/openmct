@@ -659,16 +659,20 @@ export default {
             let lastVisible = this.calculateLastVisibleRow();
             let totalVisible = lastVisible - firstVisible;
 
-            let numberOffscreen = this.visibleRowCount - totalVisible;
+            // The render window must never be smaller than the viewport itself,
+            // otherwise rows inside the viewport get excluded instead of buffer
+            // rows being added around it, leaving visible gaps.
+            let effectiveWindowSize = Math.max(this.visibleRowCount, totalVisible);
+            let numberOffscreen = effectiveWindowSize - totalVisible;
             start = firstVisible - Math.floor(numberOffscreen / 2);
             end = lastVisible + Math.ceil(numberOffscreen / 2);
 
             if (start < 0) {
               start = 0;
-              end = Math.min(this.visibleRowCount, tableRowsLength);
+              end = Math.min(effectiveWindowSize, tableRowsLength);
             } else if (end >= tableRowsLength) {
               end = tableRowsLength;
-              start = end - this.visibleRowCount + 1;
+              start = end - effectiveWindowSize + 1;
             }
           }
 

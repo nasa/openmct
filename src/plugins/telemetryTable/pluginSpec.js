@@ -698,4 +698,153 @@ describe('the plugin', () => {
       expect(tableComponent.visibleRowCount).toBe(300);
     });
   });
+
+  describe('The table view updateVisibleRows method', () => {
+    const SMALL_VISIBLE_ROW_COUNT = 10;
+    const TOTAL_ROWS = 1000;
+    const ROW_HEIGHT = 17; // matches ROW_HEIGHT in TableComponent.vue
+    let rowsOpenmct;
+    let rowsElement;
+    let rowsChild;
+    let tableComponent;
+
+    beforeEach(async () => {
+      // Dedicated openmct instance so installing TablePlugin with a custom,
+      // deliberately-too-small visibleRowCount doesn't affect other tests.
+      rowsOpenmct = createOpenMct();
+      rowsOpenmct.install(new TablePlugin({ visibleRowCount: SMALL_VISIBLE_ROW_COUNT }));
+
+      // Widen time bounds so all synthetic rows (utc 0..TOTAL_ROWS-1) fall
+      // within range and aren't filtered out.
+      rowsOpenmct.time.timeSystem('utc', {
+        start: 0,
+        end: TOTAL_ROWS
+      });
+
+      const manyTelemetry = [];
+      for (let i = 0; i < TOTAL_ROWS; i++) {
+        manyTelemetry.push({
+          utc: i,
+          'some-key': `some-value ${i}`
+        });
+      }
+
+      rowsOpenmct.telemetry.findRequestProvider = () => ({
+        request: () => Promise.resolve(manyTelemetry)
+      });
+
+      rowsElement = document.createElement('div');
+      rowsChild = document.createElement('div');
+      rowsElement.appendChild(rowsChild);
+
+      rowsOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        rowsOpenmct.on('start', resolve);
+        rowsOpenmct.startHeadless();
+      });
+
+      const testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-visible-rows'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            },
+            {
+              key: 'some-key',
+              name: 'Some attribute',
+              hints: {
+                range: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false,
+            'some-key': false
+          },
+          persistModeChange: true,
+          rowLimit: TOTAL_ROWS,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      rowsOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = rowsOpenmct.objectViews.get(testTelemetryObject, []);
+      const tableViewProvider = applicableViews.find(
+        (viewProvider) => viewProvider.key === 'table'
+      );
+      const tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(rowsChild, true, { renderWhenVisible });
+
+      await nextTick();
+      await nextTick();
+      await nextTick();
+
+      tableComponent = tableView.component.$refs.tableComponent;
+
+      // The real scrollable element's offsetHeight/scrollTop can't be relied
+      // on to reflect a meaningful layout in jsdom, so substitute a plain
+      // mock object for the viewport geometry that calculateFirstVisibleRow/
+      // calculateLastVisibleRow read from. This puts the viewport at rows
+      // [100, 130): scrollTop = 100 * ROW_HEIGHT, visible height = 30 rows.
+      // setRowHeight() measures real DOM layout, which is unreliable for a
+      // detached test container, so pin rowHeight directly to keep the
+      // viewport math (scrollTop / rowHeight) well-defined.
+      tableComponent.rowHeight = ROW_HEIGHT;
+      // Disable auto-scroll-to-bottom so it doesn't clobber the mocked
+      // scrollable's scrollTop (set to Number.MAX_SAFE_INTEGER) the next
+      // time rows are added/rerendered.
+      tableComponent.autoScroll = false;
+      tableComponent.scrollable = {
+        scrollTop: 100 * ROW_HEIGHT,
+        offsetHeight: 30 * ROW_HEIGHT
+      };
+    });
+
+    afterEach(() => {
+      return resetApplicationState(rowsOpenmct);
+    });
+
+    it('renders a window that fully covers the viewport even when visibleRowCount is smaller than the viewport row count', () => {
+      expect(tableComponent.visibleRowCount).toBe(SMALL_VISIBLE_ROW_COUNT);
+
+      // updateVisibleRows() no-ops while a previous call is still "in
+      // flight" (updatingView truthy); renderWhenVisible in tests runs
+      // synchronously but doesn't reset the flag afterward in every path,
+      // so clear it here to ensure our call actually executes.
+      tableComponent.updatingView = false;
+      tableComponent.updateVisibleRows();
+
+      const firstVisible = tableComponent.calculateFirstVisibleRow();
+      const lastVisible = tableComponent.calculateLastVisibleRow();
+
+      expect(firstVisible).toBe(100);
+      expect(lastVisible).toBe(130);
+
+      const renderedStart = tableComponent.rowOffset;
+      const renderedEnd = tableComponent.rowOffset + tableComponent.visibleRows.length;
+
+      // The rendered window must fully cover the viewport - no gap of
+      // unrendered rows within [firstVisible, lastVisible).
+      expect(renderedStart).toBeLessThanOrEqual(firstVisible);
+      expect(renderedEnd).toBeGreaterThanOrEqual(Math.min(lastVisible, TOTAL_ROWS));
+    });
+  });
 });
