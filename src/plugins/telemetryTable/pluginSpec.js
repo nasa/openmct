@@ -490,4 +490,361 @@ describe('the plugin', () => {
       expect(tableRows.length).toEqual(3);
     });
   });
+
+  describe('The table view with custom rendering options', () => {
+    const CUSTOM_VISIBLE_ROW_COUNT = 42;
+    const CUSTOM_SCROLL_THROTTLE = 123;
+    let customOpenmct;
+    let customElement;
+    let customChild;
+    let testTelemetryObject;
+    let tableViewProvider;
+    let tableView;
+
+    beforeEach(async () => {
+      // Use a dedicated openmct instance/plugin install (rather than reusing the
+      // shared outer `openmct`) so installing a second TablePlugin with different
+      // options doesn't double-register the 'table' view/type on the same instance.
+      customOpenmct = createOpenMct();
+
+      customOpenmct.install(
+        new TablePlugin({
+          telemetryMode: MODE.PERFORMANCE,
+          persistModeChange: true,
+          rowLimit: 50,
+          visibleRowCount: CUSTOM_VISIBLE_ROW_COUNT,
+          scrollThrottle: CUSTOM_SCROLL_THROTTLE
+        })
+      );
+
+      customOpenmct.telemetry.findRequestProvider = () => historicalTelemetryProvider;
+      historicalTelemetryProvider.request = () => Promise.resolve([]);
+
+      customElement = document.createElement('div');
+      customChild = document.createElement('div');
+      customElement.appendChild(customChild);
+
+      customOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        customOpenmct.on('start', resolve);
+        customOpenmct.startHeadless();
+      });
+
+      testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-custom-options'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false
+          },
+          persistModeChange: true,
+          rowLimit: 50,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      customOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = customOpenmct.objectViews.get(testTelemetryObject, []);
+      tableViewProvider = applicableViews.find((viewProvider) => viewProvider.key === 'table');
+      tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(customChild, true, { renderWhenVisible });
+
+      await nextTick();
+    });
+
+    afterEach(() => {
+      return resetApplicationState(customOpenmct);
+    });
+
+    it('passes the configured visibleRowCount to the table component', () => {
+      const tableComponent = tableView.component.$refs.tableComponent;
+      expect(tableComponent.visibleRowCount).toBe(CUSTOM_VISIBLE_ROW_COUNT);
+    });
+
+    it('passes the configured scrollThrottle to the table component', () => {
+      const tableComponent = tableView.component.$refs.tableComponent;
+      expect(tableComponent.scrollThrottle).toBe(CUSTOM_SCROLL_THROTTLE);
+    });
+  });
+
+  describe('The table view with a partial options override', () => {
+    let partialOpenmct;
+
+    beforeEach(async () => {
+      // Installing with only one option set should not clobber the rest of the
+      // defaults (telemetryMode, persistModeChange, rowLimit, visibleRowCount,
+      // scrollThrottle).
+      partialOpenmct = createOpenMct();
+      partialOpenmct.install(new TablePlugin({ rowLimit: 100 }));
+
+      await new Promise((resolve) => {
+        partialOpenmct.on('start', resolve);
+        partialOpenmct.startHeadless();
+      });
+    });
+
+    afterEach(() => {
+      return resetApplicationState(partialOpenmct);
+    });
+
+    it('retains the other defaults untouched by the override', () => {
+      const tableType = partialOpenmct.types.get('table');
+      const domainObject = {};
+      tableType.definition.initialize(domainObject);
+
+      expect(domainObject.configuration.rowLimit).toBe(100);
+      expect(domainObject.configuration.telemetryMode).toBe(MODE.PERFORMANCE);
+      expect(domainObject.configuration.persistModeChange).toBe(true);
+    });
+  });
+
+  describe('The table view with an explicit undefined option override', () => {
+    let undefinedOverrideOpenmct;
+    let undefinedOverrideElement;
+    let undefinedOverrideChild;
+
+    beforeEach(async () => {
+      // An explicitly `undefined` override (as opposed to simply omitting the key)
+      // should not clobber the corresponding default value.
+      undefinedOverrideOpenmct = createOpenMct();
+      undefinedOverrideOpenmct.install(new TablePlugin({ visibleRowCount: undefined }));
+
+      undefinedOverrideOpenmct.telemetry.findRequestProvider = () => historicalTelemetryProvider;
+      historicalTelemetryProvider.request = () => Promise.resolve([]);
+
+      undefinedOverrideElement = document.createElement('div');
+      undefinedOverrideChild = document.createElement('div');
+      undefinedOverrideElement.appendChild(undefinedOverrideChild);
+
+      undefinedOverrideOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        undefinedOverrideOpenmct.on('start', resolve);
+        undefinedOverrideOpenmct.startHeadless();
+      });
+    });
+
+    afterEach(() => {
+      return resetApplicationState(undefinedOverrideOpenmct);
+    });
+
+    it('retains the default visibleRowCount instead of applying undefined', async () => {
+      const testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-undefined-override'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false
+          },
+          persistModeChange: true,
+          rowLimit: 50,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      undefinedOverrideOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = undefinedOverrideOpenmct.objectViews.get(testTelemetryObject, []);
+      const tableViewProvider = applicableViews.find(
+        (viewProvider) => viewProvider.key === 'table'
+      );
+      const tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(undefinedOverrideChild, true, { renderWhenVisible });
+
+      await nextTick();
+
+      const tableComponent = tableView.component.$refs.tableComponent;
+      // Matches DEFAULT_OPTIONS.visibleRowCount in plugin.js.
+      expect(tableComponent.visibleRowCount).toBe(300);
+    });
+  });
+
+  describe('The table view updateVisibleRows method', () => {
+    const SMALL_VISIBLE_ROW_COUNT = 10;
+    const TOTAL_ROWS = 1000;
+    const ROW_HEIGHT = 17; // matches ROW_HEIGHT in TableComponent.vue
+    let rowsOpenmct;
+    let rowsElement;
+    let rowsChild;
+    let tableComponent;
+
+    beforeEach(async () => {
+      // Dedicated openmct instance so installing TablePlugin with a custom,
+      // deliberately-too-small visibleRowCount doesn't affect other tests.
+      rowsOpenmct = createOpenMct();
+      rowsOpenmct.install(new TablePlugin({ visibleRowCount: SMALL_VISIBLE_ROW_COUNT }));
+
+      // Widen time bounds so all synthetic rows (utc 0..TOTAL_ROWS-1) fall
+      // within range and aren't filtered out.
+      rowsOpenmct.time.timeSystem('utc', {
+        start: 0,
+        end: TOTAL_ROWS
+      });
+
+      const manyTelemetry = [];
+      for (let i = 0; i < TOTAL_ROWS; i++) {
+        manyTelemetry.push({
+          utc: i,
+          'some-key': `some-value ${i}`
+        });
+      }
+
+      rowsOpenmct.telemetry.findRequestProvider = () => ({
+        request: () => Promise.resolve(manyTelemetry)
+      });
+
+      rowsElement = document.createElement('div');
+      rowsChild = document.createElement('div');
+      rowsElement.appendChild(rowsChild);
+
+      rowsOpenmct.types.addType('test-object', {
+        creatable: true
+      });
+
+      await new Promise((resolve) => {
+        rowsOpenmct.on('start', resolve);
+        rowsOpenmct.startHeadless();
+      });
+
+      const testTelemetryObject = {
+        identifier: {
+          namespace: '',
+          key: 'test-object-visible-rows'
+        },
+        type: 'test-object',
+        name: 'Test Object',
+        telemetry: {
+          values: [
+            {
+              key: 'utc',
+              format: 'utc',
+              name: 'Time',
+              hints: {
+                domain: 1
+              }
+            },
+            {
+              key: 'some-key',
+              name: 'Some attribute',
+              hints: {
+                range: 1
+              }
+            }
+          ]
+        },
+        configuration: {
+          hiddenColumns: {
+            name: false,
+            utc: false,
+            'some-key': false
+          },
+          persistModeChange: true,
+          rowLimit: TOTAL_ROWS,
+          telemetryMode: MODE.PERFORMANCE
+        }
+      };
+
+      rowsOpenmct.router.path = [testTelemetryObject];
+
+      const applicableViews = rowsOpenmct.objectViews.get(testTelemetryObject, []);
+      const tableViewProvider = applicableViews.find(
+        (viewProvider) => viewProvider.key === 'table'
+      );
+      const tableView = tableViewProvider.view(testTelemetryObject, [testTelemetryObject]);
+      tableView.show(rowsChild, true, { renderWhenVisible });
+
+      await nextTick();
+      await nextTick();
+      await nextTick();
+
+      tableComponent = tableView.component.$refs.tableComponent;
+
+      // The real scrollable element's offsetHeight/scrollTop can't be relied
+      // on to reflect a meaningful layout in jsdom, so substitute a plain
+      // mock object for the viewport geometry that calculateFirstVisibleRow/
+      // calculateLastVisibleRow read from. This puts the viewport at rows
+      // [100, 130): scrollTop = 100 * ROW_HEIGHT, visible height = 30 rows.
+      // setRowHeight() measures real DOM layout, which is unreliable for a
+      // detached test container, so pin rowHeight directly to keep the
+      // viewport math (scrollTop / rowHeight) well-defined.
+      tableComponent.rowHeight = ROW_HEIGHT;
+      // Disable auto-scroll-to-bottom so it doesn't clobber the mocked
+      // scrollable's scrollTop (set to Number.MAX_SAFE_INTEGER) the next
+      // time rows are added/rerendered.
+      tableComponent.autoScroll = false;
+      tableComponent.scrollable = {
+        scrollTop: 100 * ROW_HEIGHT,
+        offsetHeight: 30 * ROW_HEIGHT
+      };
+    });
+
+    afterEach(() => {
+      return resetApplicationState(rowsOpenmct);
+    });
+
+    it('renders a window that fully covers the viewport even when visibleRowCount is smaller than the viewport row count', () => {
+      expect(tableComponent.visibleRowCount).toBe(SMALL_VISIBLE_ROW_COUNT);
+
+      // updateVisibleRows() no-ops while a previous call is still "in
+      // flight" (updatingView truthy); renderWhenVisible in tests runs
+      // synchronously but doesn't reset the flag afterward in every path,
+      // so clear it here to ensure our call actually executes.
+      tableComponent.updatingView = false;
+      tableComponent.updateVisibleRows();
+
+      const firstVisible = tableComponent.calculateFirstVisibleRow();
+      const lastVisible = tableComponent.calculateLastVisibleRow();
+
+      expect(firstVisible).toBe(100);
+      expect(lastVisible).toBe(130);
+
+      const renderedStart = tableComponent.rowOffset;
+      const renderedEnd = tableComponent.rowOffset + tableComponent.visibleRows.length;
+
+      // The rendered window must fully cover the viewport - no gap of
+      // unrendered rows within [firstVisible, lastVisible).
+      expect(renderedStart).toBeLessThanOrEqual(firstVisible);
+      expect(renderedEnd).toBeGreaterThanOrEqual(Math.min(lastVisible, TOTAL_ROWS));
+    });
+  });
 });

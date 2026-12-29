@@ -302,7 +302,11 @@ import TableColumnHeader from './TableColumnHeader.vue';
 import TableFooterIndicator from './TableFooterIndicator.vue';
 import TelemetryTableRow from './TableRow.vue';
 
-const VISIBLE_ROW_COUNT = 100;
+const DEFAULT_VISIBLE_ROW_COUNT = 300;
+const DEFAULT_SCROLL_THROTTLE = 250;
+// Throttling faster than a single frame buys no visible smoothness and only adds
+// recalculation overhead, so configured scrollThrottle values are floored here.
+const MIN_SCROLL_THROTTLE = 16;
 const ROW_HEIGHT = 17;
 const AUTO_SCROLL_TRIGGER_HEIGHT = ROW_HEIGHT * 3;
 
@@ -317,7 +321,15 @@ export default {
     ProgressBar
   },
   mixins: [stalenessMixin],
-  inject: ['openmct', 'objectPath', 'table', 'currentView', 'renderWhenVisible'],
+  inject: {
+    openmct: {},
+    objectPath: {},
+    table: {},
+    currentView: {},
+    renderWhenVisible: {},
+    visibleRowCount: { default: DEFAULT_VISIBLE_ROW_COUNT },
+    scrollThrottle: { default: DEFAULT_SCROLL_THROTTLE }
+  },
   props: {
     isEditing: {
       type: Boolean,
@@ -516,11 +528,16 @@ export default {
     this.filterTelemetry = _.debounce(this.filterTelemetry, 500);
   },
   mounted() {
-    this.throttledUpdateVisibleRows = _.throttle(this.updateVisibleRows, 1000, { leading: true });
+    this.throttledUpdateVisibleRows = _.throttle(
+      this.updateVisibleRows,
+      Math.max(this.scrollThrottle, MIN_SCROLL_THROTTLE),
+      {
+        leading: true
+      }
+    );
     this.debouncedRescaleToContainer = _.debounce(this.rescaleToContainer, 300);
 
     this.csvExporter = new CSVExporter();
-    this.scroll = _.throttle(this.scroll, 100);
 
     if (!this.marking.useAlternateControlBar && !this.enableLegacyToolbar) {
       this.$nextTick(() => {
@@ -635,29 +652,33 @@ export default {
       if (!this.updatingView) {
         this.updatingView = this.renderWhenVisible(() => {
           let start = 0;
-          let end = VISIBLE_ROW_COUNT;
+          let end;
           let tableRows = this.table.tableRows.getRows();
           let tableRowsLength = tableRows.length;
 
           this.totalNumberOfRows = tableRowsLength;
 
-          if (tableRowsLength < VISIBLE_ROW_COUNT) {
+          if (tableRowsLength < this.visibleRowCount) {
             end = tableRowsLength;
           } else {
             let firstVisible = this.calculateFirstVisibleRow();
             let lastVisible = this.calculateLastVisibleRow();
             let totalVisible = lastVisible - firstVisible;
 
-            let numberOffscreen = VISIBLE_ROW_COUNT - totalVisible;
+            // The render window must never be smaller than the viewport itself,
+            // otherwise rows inside the viewport get excluded instead of buffer
+            // rows being added around it, leaving visible gaps.
+            let effectiveWindowSize = Math.max(this.visibleRowCount, totalVisible);
+            let numberOffscreen = effectiveWindowSize - totalVisible;
             start = firstVisible - Math.floor(numberOffscreen / 2);
             end = lastVisible + Math.ceil(numberOffscreen / 2);
 
             if (start < 0) {
               start = 0;
-              end = Math.min(VISIBLE_ROW_COUNT, tableRowsLength);
+              end = Math.min(effectiveWindowSize, tableRowsLength);
             } else if (end >= tableRowsLength) {
               end = tableRowsLength;
-              start = end - VISIBLE_ROW_COUNT + 1;
+              start = end - effectiveWindowSize;
             }
           }
 

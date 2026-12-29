@@ -29,6 +29,7 @@ export default class TelemetryTableView {
     this.openmct = openmct;
     this.domainObject = domainObject;
     this.objectPath = objectPath;
+    this.options = options;
     this._destroy = null;
     this.component = null;
 
@@ -78,7 +79,9 @@ export default class TelemetryTableView {
           objectPath: this.objectPath,
           table: this.table,
           currentView: this,
-          renderWhenVisible
+          renderWhenVisible,
+          visibleRowCount: this.options.visibleRowCount,
+          scrollThrottle: this.options.scrollThrottle
         },
         data() {
           return {
