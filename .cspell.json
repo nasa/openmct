@@ -500,7 +500,8 @@
     "Unack",
     "Tabnabbing",
     "reanchor",
-    "pano"
+    "pano",
+    "unrendered"
   ],
   "dictionaries": ["npm", "softwareTerms", "node", "html", "css", "bash", "en_US", "en-gb", "misc"],
   "ignorePaths": [
