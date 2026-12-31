@@ -24,7 +24,7 @@
   <div ref="tickContainer" class="u-contents js-ticks">
     <div v-if="position === 'left'" class="gl-plot-tick-wrapper">
       <div
-        v-for="(tick, i) in ticks"
+        v-for="(tick, i) in labelledTicks"
         :key="'tick-left' + i"
         class="gl-plot-tick gl-plot-x-tick-label"
         :style="{
@@ -38,7 +38,7 @@
     </div>
     <div v-if="position === 'top'" class="gl-plot-tick-wrapper">
       <div
-        v-for="(tick, i) in ticks"
+        v-for="(tick, i) in labelledTicks"
         :key="'tick-top' + i"
         class="gl-plot-tick gl-plot-y-tick-label"
         :style="{ top: (100 * (max - tick.value)) / interval + '%' }"
@@ -55,6 +55,7 @@
         v-for="(tick, i) in ticks"
         :key="'tick-right' + i"
         class="gl-plot-hash hash-v"
+        :class="{ 'gl-plot-hash--minor': tick.minor }"
         :style="{
           right: (100 * (max - tick.value)) / interval + '%',
           height: '100%'
@@ -66,6 +67,7 @@
         v-for="(tick, i) in ticks"
         :key="'tick-bottom' + i"
         class="gl-plot-hash hash-h"
+        :class="{ 'gl-plot-hash--minor': tick.minor }"
         :style="{ bottom: (100 * (tick.value - min)) / interval + '%', width: '100%' }"
       ></div>
     </template>
@@ -78,10 +80,15 @@ import { inject } from 'vue';
 import { useAlignment } from '../../ui/composables/alignmentContext.js';
 import configStore from './configuration/ConfigStore.js';
 import eventHelpers from './lib/eventHelpers.js';
-import { getFormattedTicks, getLogTicks, getTimeTicks, ticks } from './tickUtils.js';
-
-const SECONDARY_TICK_NUMBER = 2;
-const TIME_AXIS_TICK_COUNT = 10;
+import { symlog } from './mathUtils.js';
+import {
+  getFormattedTicks,
+  getLogTicks,
+  getTimeTicks,
+  measureTextWidth,
+  ticks,
+  toTick
+} from './tickUtils.js';
 
 export default {
   inject: ['openmct', 'domainObject', 'objectPath'],
@@ -140,6 +147,14 @@ export default {
       min: undefined
     };
   },
+  computed: {
+    /**
+     * Minor ticks are gridlines only, so they are not given a label.
+     */
+    labelledTicks() {
+      return this.ticks.filter((tick) => !tick.minor);
+    }
+  },
   mounted() {
     eventHelpers.extend(this);
 
@@ -154,6 +169,14 @@ export default {
     this.listenTo(this.axis, 'change:format', this.updateTicks, this);
     this.listenTo(this.axis, 'change:key', this.updateTicksForceRegeneration, this);
     this.updateTicks();
+
+    this.resizeObserver = new ResizeObserver(() => {
+      this.updateTicks(true);
+    });
+
+    if (this.$refs.tickContainer) {
+      this.resizeObserver.observe(this.$refs.tickContainer.parentElement);
+    }
   },
   beforeUnmount() {
     this.removeAlignment({
@@ -161,6 +184,10 @@ export default {
       updateObjectPath: this.objectPath
     });
     this.stopListening();
+
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
   },
   methods: {
     getAxisFromConfig() {
@@ -220,18 +247,34 @@ export default {
       const number = this.tickCount;
       const clampRange = this.axis.get('values');
       const range = this.axis.get('displayRange');
+      const logMode = this.axisType === 'yAxis' && this.axis.get('logMode');
+
       if (clampRange) {
-        return clampRange.filter(function (value) {
-          return value <= range.max && value >= range.min;
-        }, this);
+        // The clamp values are in data space, but the display range is in symlog
+        // space when log mode is on, so they have to be compared as positions.
+        const visibleTicks = [];
+        for (const dataValue of clampRange) {
+          const value = logMode ? symlog(dataValue, 10) : dataValue;
+          if (value <= range.max && value >= range.min) {
+            visibleTicks.push({ value, dataValue, minor: false });
+          }
+        }
+
+        return visibleTicks;
       }
 
-      if (this.axisType === 'yAxis' && this.axis.get('logMode')) {
-        return getLogTicks(range.min, range.max, number, SECONDARY_TICK_NUMBER);
+      let tickCount = number;
+      // Use dynamic ticks for xAxis to avoid overcrowding and improve readability.
+      if (this.axisType === 'xAxis') {
+        tickCount = this.getDynamicTickCount(range);
+      }
+
+      if (logMode) {
+        return getLogTicks(range.min, range.max, number);
       } else if (this.isUtc) {
-        return getTimeTicks(range.min, range.max, TIME_AXIS_TICK_COUNT);
+        return getTimeTicks(range.min, range.max, tickCount).map(toTick);
       } else {
-        return ticks(range.min, range.max, number);
+        return ticks(range.min, range.max, tickCount).map(toTick);
       }
     },
 
@@ -262,14 +305,21 @@ export default {
       this.max = range.max;
       this.interval = Math.abs(range.min - range.max);
       if (this.shouldRegenerateTicks(range, forceRegeneration)) {
-        let newTicks = this.getTicks();
-        this.tickRange = {
-          min: Math.min(...newTicks),
-          max: Math.max(...newTicks),
-          step: newTicks[1] - newTicks[0]
-        };
+        const newTicks = getFormattedTicks(this.getTicks(), format);
+        // Minor ticks are excluded so that the step stays a labelled tick apart,
+        // otherwise regeneration would be triggered by the smallest range change.
+        const positions = [];
+        for (const tick of newTicks) {
+          if (!tick.minor) {
+            positions.push(tick.value);
+          }
+        }
 
-        newTicks = getFormattedTicks(newTicks, format);
+        this.tickRange = {
+          min: Math.min(...positions),
+          max: Math.max(...positions),
+          step: positions[1] - positions[0]
+        };
 
         this.ticks = newTicks;
         this.shouldCheckWidth = true;
@@ -323,6 +373,44 @@ export default {
       }
 
       this.tickUpdate = false;
+    },
+
+    getDynamicTickCount(range) {
+      const container = this.$refs.tickContainer.parentElement;
+      if (!container) {
+        return this.tickCount;
+      }
+
+      const availableWidth = container.offsetWidth;
+
+      // Get current range
+      const { min, max } = range;
+      const format = this.axis.get('format');
+      const isNumeric = typeof min === 'number' && typeof max === 'number';
+
+      // Average start, mid and end labels to get a good estimate of label length.
+      // This handles non UTC systems too now
+      let midValue;
+      if (isNumeric) {
+        midValue = min + (max - min) / 2;
+      } else {
+        midValue = max;
+      }
+      const formattedLabels = getFormattedTicks([min, midValue, max].map(toTick), format).map(
+        (tick) => tick.text
+      );
+
+      // Use the one with most characters
+      const longestLabel = formattedLabels.reduce((a, b) => (a.length > b.length ? a : b));
+
+      const font = window.getComputedStyle(container).font || '12px "Helvetica", sans-serif';
+      const estimatedLabelWidth = measureTextWidth(longestLabel, font);
+
+      const padding = 20;
+      const tickCount = Math.floor(availableWidth / (estimatedLabelWidth + padding));
+
+      // Return at least 1 ticks, and at most 32 ticks to avoid overcrowding
+      return Math.max(1, Math.min(tickCount, 32));
     }
   }
 };
